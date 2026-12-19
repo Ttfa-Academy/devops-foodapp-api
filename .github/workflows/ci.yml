@@ -1,0 +1,66 @@
+# Continuous Integration: runs on every pull request and every push to main.
+# Goal: no change reaches `main` unless it is formatted, lint-clean and tested.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  # Job 1: code style and static checks. Fast, and catches mistakes before tests run.
+  lint:
+    name: Lint and format
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install dependencies (exactly as locked)
+        run: npm ci
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Prettier formatting check
+        run: npm run format:check
+
+  # Job 2: unit tests + integration tests against a REAL, throwaway MongoDB.
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+
+    # A fresh MongoDB container that lives only for this job. CI never touches Atlas.
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      MONGODB_URI_TEST: mongodb://localhost:27017
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install dependencies (exactly as locked)
+        run: npm ci
+
+      - name: Run unit and integration tests
+        run: npm test
