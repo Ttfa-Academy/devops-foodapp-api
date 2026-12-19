@@ -1,22 +1,32 @@
-# Dependabot opens pull requests to update dependencies automatically.
-# Each of those PRs then has to pass the same CI checks as human PRs.
+# ============================================================================
+# Dependabot: a GitHub bot that opens pull requests to update dependencies.
+# ----------------------------------------------------------------------------
+# Each of its PRs must pass the SAME CI and security checks as a human's PR,
+# so updates are tested before they are merged.
+# ============================================================================
 version: 2
 updates:
+  # 1. npm packages (package.json / package-lock.json)
   - package-ecosystem: npm
-    directory: /
+    directory: / # where package.json lives
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 5 # never more than 5 open update PRs at once
+    # Bundle all small (minor + patch) updates into ONE pull request, so the
+    # team gets one PR a week instead of twenty.
     groups:
       minor-and-patch:
         update-types: [minor, patch]
 
-  - package-ecosystem: github-actions # keeps the pinned SHAs up to date
+  # 2. GitHub Actions used in .github/workflows/. This keeps our PINNED
+  #    commit SHAs up to date, so pinning never means "stuck on an old version".
+  - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
 
-  - package-ecosystem: docker # base image in the Dockerfile
+  # 3. The base image in the Dockerfile (node:22-alpine), so OS security fixes arrive.
+  - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
