@@ -1,3 +1,8 @@
+<!--
+  This text is added automatically to every new pull request.
+  Fill in each section. Reviewers will use it to understand and test the change.
+-->
+
 ## What does this change do?
 
 <!-- One or two sentences. Link the issue if there is one. -->
