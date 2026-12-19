@@ -28,18 +28,19 @@ This repository is the hands-on project for the **TTFA Academy DevOps Engineer**
 
 ## API
 
-| Method | Path              | Description                                                         |
-| ------ | ----------------- | ------------------------------------------------------------------- |
-| `GET`  | `/`               | Service name, version, release and endpoint list                    |
-| `GET`  | `/api/menu`       | Available menu items (`?category=snacks` to filter)                 |
-| `GET`  | `/api/menu/:id`   | One menu item                                                       |
-| `POST` | `/api/orders`     | Place an order                                                      |
-| `GET`  | `/api/orders/:id` | Read an order back                                                  |
-| `GET`  | `/health`         | Public health summary (status and version only)                     |
-| `GET`  | `/health/live`    | Liveness probe                                                      |
-| `GET`  | `/health/ready`   | Readiness probe                                                     |
-| `GET`  | `/health/startup` | Startup probe                                                       |
-| `GET`  | `/health/details` | Full check results (internal: needs `x-health-token` in production) |
+| Method | Path                   | Description                                                         |
+| ------ | ---------------------- | ------------------------------------------------------------------- |
+| `GET`  | `/`                    | Service name, version, release and endpoint list                    |
+| `GET`  | `/api/menu`            | Available menu items (`?category=snacks` to filter)                 |
+| `GET`  | `/api/menu/categories` | Categories with the number of available items                       |
+| `GET`  | `/api/menu/:id`        | One menu item                                                       |
+| `POST` | `/api/orders`          | Place an order                                                      |
+| `GET`  | `/api/orders/:id`      | Read an order back                                                  |
+| `GET`  | `/health`              | Public health summary (status and version only)                     |
+| `GET`  | `/health/live`         | Liveness probe                                                      |
+| `GET`  | `/health/ready`        | Readiness probe                                                     |
+| `GET`  | `/health/startup`      | Startup probe                                                       |
+| `GET`  | `/health/details`      | Full check results (internal: needs `x-health-token` in production) |
 
 Example order:
 
