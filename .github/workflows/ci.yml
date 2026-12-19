@@ -1,52 +1,86 @@
-# Continuous Integration: runs on every pull request and every push to main.
-# Goal: no change reaches `main` unless it is formatted, lint-clean and tested.
+# ============================================================================
+# CI (Continuous Integration) pipeline
+# ----------------------------------------------------------------------------
+# GitHub reads every YAML file inside .github/workflows/ and runs it when the
+# events listed under `on:` happen. This file checks every change BEFORE it is
+# allowed into `main`: formatting, lint, unit tests and integration tests.
+# ============================================================================
+
+# The name shown in the "Actions" tab and on the pull request checks.
 name: CI
 
+# EVENTS: when should this pipeline run?
 on:
+  # Every time a pull request is opened, or new commits are pushed to it.
   pull_request:
+  # Every time something lands on main (for example, when a PR is merged),
+  # so main itself is always re-checked.
   push:
     branches: [main]
 
+# A workflow is made of JOBS. Jobs run IN PARALLEL, each on its own fresh machine.
 jobs:
-  # Job 1: code style and static checks. Fast, and catches mistakes before tests run.
+  # --------------------------------------------------------------------------
+  # JOB 1: code style and static checks. Fast, so problems show up in seconds.
+  # --------------------------------------------------------------------------
   lint:
+    # The name shown on the pull request ("Lint and format ✓").
     name: Lint and format
+    # The RUNNER: a brand-new Ubuntu Linux virtual machine provided by GitHub.
     runs-on: ubuntu-latest
+    # STEPS run one after another. If one fails, the job stops and goes red.
     steps:
+      # `uses:` runs a ready-made ACTION published by someone else.
+      # actions/checkout downloads our repository's code onto the runner.
       - name: Check out the code
         uses: actions/checkout@v7
 
+      # Installs Node.js on the runner (the machine starts with nothing of ours).
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 22
 
+      # `run:` executes a shell command.
+      # `npm ci` installs EXACTLY the versions in package-lock.json, every time.
+      # (`npm install` may pick newer versions, so results could change day to day.)
       - name: Install dependencies (exactly as locked)
         run: npm ci
 
+      # ESLint reads the code and flags likely bugs (unused variables, == vs ===...).
       - name: ESLint
         run: npm run lint
 
+      # Prettier checks formatting. It FAILS if any file is not formatted.
       - name: Prettier formatting check
         run: npm run format:check
 
-  # Job 2: unit tests + integration tests against a REAL, throwaway MongoDB.
+  # --------------------------------------------------------------------------
+  # JOB 2: unit tests + integration tests against a REAL, throwaway MongoDB.
+  # Runs at the same time as the lint job, on a different machine.
+  # --------------------------------------------------------------------------
   test:
     name: Tests
     runs-on: ubuntu-latest
 
-    # A fresh MongoDB container that lives only for this job. CI never touches Atlas.
+    # SERVICE CONTAINERS: helper containers started next to this job and
+    # deleted when it finishes. Here: an empty MongoDB just for our tests.
+    # CI never connects to Atlas or any real data.
     services:
       mongo:
-        image: mongo:7
+        image: mongo:7 # official MongoDB 7 image from Docker Hub
         ports:
-          - 27017:27017
+          - 27017:27017 # reachable from our steps at localhost:27017
+        # Health check: GitHub waits until MongoDB answers a "ping" before it
+        # starts the steps below, so tests never run against a half-started DB.
         options: >-
           --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
 
+    # Environment variables for every step in this job.
+    # The integration tests (tests/integration/) only run when this is set.
     env:
       MONGODB_URI_TEST: mongodb://localhost:27017
 
@@ -62,5 +96,7 @@ jobs:
       - name: Install dependencies (exactly as locked)
         run: npm ci
 
+      # Runs every *.test.js file: unit tests (fake DB) + integration tests (real DB).
+      # Any failing test makes this step, the job and the PR check go red.
       - name: Run unit and integration tests
         run: npm test
