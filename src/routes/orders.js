@@ -47,7 +47,11 @@ function priceOrder(lines, menuItems) {
         name: item.name,
         unitPrice: item.price,
         quantity: line.quantity,
-        lineTotal: item.price * line.quantity,
+        // ⚠️ DEMO BUG (intentional, for the CI lecture): this should be MULTIPLY (price * quantity),
+        // not ADD. 2 × Paneer Roll at ₹120 becomes 120 + 2 = 122 instead of 240.
+        // The order-pricing unit tests and the MongoDB integration test will FAIL,
+        // so CI goes red and the branch ruleset blocks the merge.
+        lineTotal: item.price + line.quantity,
       });
     }
   }
