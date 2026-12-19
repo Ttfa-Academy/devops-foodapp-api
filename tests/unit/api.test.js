@@ -42,6 +42,17 @@ describe('menu and orders API (fake database)', () => {
     assert.ok(res.body.items.every((i) => i.category === 'snacks'));
   });
 
+  it('GET /api/menu/categories lists each category with its number of available items', async () => {
+    const res = await request(app).get('/api/menu/categories');
+    assert.equal(res.status, 200);
+    const names = res.body.categories.map((c) => c.category);
+    assert.deepEqual(names, [...names].sort());
+    const snacks = res.body.categories.find((c) => c.category === 'snacks');
+    assert.equal(snacks.items, 2);
+    // cold-coffee is unavailable, so "drinks" counts only masala-chai
+    assert.equal(res.body.categories.find((c) => c.category === 'drinks').items, 1);
+  });
+
   it('GET /api/menu/:id returns 404 for an unknown item', async () => {
     const res = await request(app).get('/api/menu/does-not-exist');
     assert.equal(res.status, 404);

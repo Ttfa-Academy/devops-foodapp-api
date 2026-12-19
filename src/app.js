@@ -42,6 +42,7 @@ function createApp({ config, repos, health }) {
       releaseId: config.releaseId,
       endpoints: [
         'GET  /api/menu',
+        'GET  /api/menu/categories',
         'GET  /api/menu/:id',
         'POST /api/orders',
         'GET  /api/orders/:id',
