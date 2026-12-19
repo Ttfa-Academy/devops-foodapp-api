@@ -1,0 +1,44 @@
+{
+  "name": "devops-foodapp-api",
+  "version": "1.0.0",
+  "description": "A small Express + MongoDB food-ordering API with production-grade health checks. Used in TTFA Academy's DevOps Engineer course to build CI/CD pipelines live.",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node scripts/seed.js",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\"",
+    "test:unit": "node --test \"tests/unit/*.test.js\"",
+    "test:integration": "node --test --test-concurrency=1 \"tests/integration/*.test.js\"",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "keywords": [
+    "express",
+    "mongodb",
+    "health-check",
+    "devops",
+    "ci-cd",
+    "ttfa-academy"
+  ],
+  "author": "TTFA Academy",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mongodb": "^7.10.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "supertest": "^7.3.2"
+  }
+}
