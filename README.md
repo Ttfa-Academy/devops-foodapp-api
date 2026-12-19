@@ -4,7 +4,7 @@ A small **food-ordering REST API** built with **Node.js, Express 5 and MongoDB**
 
 This repository is the hands-on project for the **TTFA Academy DevOps Engineer** course. The application is complete; during the course we build its **CI/CD pipeline** live, one step at a time.
 
-> **Status:** application ready · CI pipeline: _built live in class_ · CD pipeline: _built live in class_
+> **Status:** application ready · CI pipeline: _built live in class_ · CD pipeline: _built live in class_xx
 
 ---
 
@@ -87,7 +87,7 @@ The Dockerfile uses the **exec form** `CMD ["node", "src/server.js"]` so Node re
 
 ## Run it locally
 
-**Requirements:** Node.js 20 or newer (22 recommended, see `.nvmrc`) and a MongoDB connection string.
+**Requirements:** Node.js 22 or newer (see `.nvmrc`) and a MongoDB connection string.
 
 ```bash
 git clone https://github.com/Ttfa-Academy/devops-foodapp-api.git
