@@ -6,7 +6,7 @@
   "type": "commonjs",
   "private": true,
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "start": "node src/server.js",
@@ -17,7 +17,9 @@
     "test:integration": "node --test --test-concurrency=1 \"tests/integration/*.test.js\"",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "pretest:ci": "node -e \"require('node:fs').mkdirSync('reports', { recursive: true })\"",
+    "test:ci": "node --test --test-concurrency=1 --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=reports/junit.xml \"tests/**/*.test.js\""
   },
   "keywords": [
     "express",

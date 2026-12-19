@@ -87,7 +87,7 @@ The Dockerfile uses the **exec form** `CMD ["node", "src/server.js"]` so Node re
 
 ## Run it locally
 
-**Requirements:** Node.js 20 or newer (22 recommended, see `.nvmrc`) and a MongoDB connection string.
+**Requirements:** Node.js 22 or newer (see `.nvmrc`) and a MongoDB connection string.
 
 ```bash
 git clone https://github.com/Ttfa-Academy/devops-foodapp-api.git

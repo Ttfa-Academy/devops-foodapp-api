@@ -8,6 +8,7 @@ node_modules/
 
 # Test / coverage output
 coverage/
+reports/
 *.lcov
 
 # Logs and OS files
