@@ -29,6 +29,9 @@ jobs:
         with:
           fail-on-severity: high
           deny-licenses: AGPL-3.0, GPL-3.0
+          # TruffleHog is AGPL, but it only RUNS in CI; it is never shipped with
+          # our app. Allow-list that one tool explicitly instead of weakening the rule.
+          allow-dependencies-licenses: pkg:githubactions/trufflesecurity/trufflehog
 
   # 2. Do ANY of our current dependencies have known vulnerabilities?
   npm-audit:
