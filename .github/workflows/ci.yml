@@ -1,100 +1,103 @@
 # ============================================================================
-# CI (Continuous Integration) pipeline
+# CI (Continuous Integration) pipeline: production-grade version
 # ----------------------------------------------------------------------------
-# GitHub reads every YAML file inside .github/workflows/ and runs it when the
-# events listed under `on:` happen. This file checks every change BEFORE it is
-# allowed into `main`: formatting, lint, unit tests and integration tests.
+# Checks every change BEFORE it is allowed into `main`.
+# Compared with the first version, this one adds: least-privilege permissions,
+# actions pinned to commit SHAs, timeouts, cancelling outdated runs, caching,
+# testing on two Node.js versions, and a downloadable test report.
 # ============================================================================
 
-# The name shown in the "Actions" tab and on the pull request checks.
 name: CI
 
-# EVENTS: when should this pipeline run?
+# EVENTS: run on every pull request, and on every push/merge to main.
 on:
-  # Every time a pull request is opened, or new commits are pushed to it.
   pull_request:
-  # Every time something lands on main (for example, when a PR is merged),
-  # so main itself is always re-checked.
   push:
     branches: [main]
 
-# Least privilege: the automatic GITHUB_TOKEN can only READ the repo.
-# Jobs that need more must ask for it explicitly.
+# LEAST PRIVILEGE: every run gets an automatic token (GITHUB_TOKEN).
+# Here it may only READ the repository. If a step is ever compromised,
+# the token cannot push code, change settings or touch other repos.
+# A job that needs more must ask for it explicitly (see codeql.yml).
 permissions:
   contents: read
 
-# If you push again to the same PR, cancel the run that is now out of date.
+# CONCURRENCY: only one run per branch at a time.
+# If you push again to the same PR, the older, now out-of-date run is
+# cancelled. Faster feedback and fewer wasted minutes.
+# ${{ ... }} inserts a value: github.ref is the branch being checked.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   # --------------------------------------------------------------------------
-  # JOB 1: code style and static checks. Fast, so problems show up in seconds.
+  # JOB 1: code style and static checks. Cheapest check, so it fails fastest.
   # --------------------------------------------------------------------------
   lint:
-    # The name shown on the pull request ("Lint and format ✓").
     name: Lint and format
-    # The RUNNER: a brand-new Ubuntu Linux virtual machine provided by GitHub.
     runs-on: ubuntu-latest
+    # TIMEOUT: kill the job if it runs longer than 10 minutes.
+    # GitHub's default is 6 hours, so a hung step could waste a whole day of minutes.
     timeout-minutes: 10
     steps:
-      # Actions are pinned to a full commit SHA, not a tag. Tags can be moved
-      # to point at different (malicious) code; a commit SHA cannot.
+      # PINNED TO A COMMIT SHA, not a tag like @v7.
+      # A tag is a movable label: if the action's owner is hacked, the attacker
+      # can move the tag to malicious code. A 40-character commit SHA can never
+      # point anywhere else. The comment keeps the version readable for humans,
+      # and Dependabot (security PR) proposes updates as pull requests.
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Installs Node.js on the runner (the machine starts with nothing of ours).
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
+          # Read the Node version from .nvmrc: the same file developers use,
+          # so laptops and CI always run the same version.
           node-version-file: .nvmrc
-          cache: npm # reuse downloaded packages between runs
+          # CACHE: reuse npm's downloaded packages from earlier runs (faster installs).
+          cache: npm
 
-      # `run:` executes a shell command.
-      # `npm ci` installs EXACTLY the versions in package-lock.json, every time.
-      # (`npm install` may pick newer versions, so results could change day to day.)
+      # Install EXACTLY the versions in package-lock.json.
       - name: Install dependencies (exactly as locked)
         run: npm ci
 
-      # ESLint reads the code and flags likely bugs (unused variables, == vs ===...).
       - name: ESLint
         run: npm run lint
 
-      # Prettier checks formatting. It FAILS if any file is not formatted.
       - name: Prettier formatting check
         run: npm run format:check
 
-  # Job 2: unit tests + integration tests against a REAL, throwaway MongoDB,
-  # on every Node.js version we support.
+  # --------------------------------------------------------------------------
+  # JOB 2: unit + integration tests, on every Node.js version we support.
+  # --------------------------------------------------------------------------
   test:
+    # matrix.node is filled in below, so the PR shows "Tests (Node 22)" and "Tests (Node 24)".
     name: Tests (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    # MATRIX: run this SAME job once per value, in parallel.
     strategy:
-      fail-fast: false # show results for every version, not just the first failure
+      # Don't cancel the Node 24 job just because Node 22 failed: show both results.
+      fail-fast: false
       matrix:
         node: [22, 24]
 
-    # SERVICE CONTAINERS: helper containers started next to this job and
-    # deleted when it finishes. Here: an empty MongoDB just for our tests.
-    # CI never connects to Atlas or any real data.
+    # A throwaway MongoDB container for this job only. CI never touches Atlas.
     services:
       mongo:
-        image: mongo:7 # official MongoDB 7 image from Docker Hub
+        image: mongo:7
         ports:
-          - 27017:27017 # reachable from our steps at localhost:27017
-        # Health check: GitHub waits until MongoDB answers a "ping" before it
-        # starts the steps below, so tests never run against a half-started DB.
+          - 27017:27017 # our tests connect to localhost:27017
+        # Wait until MongoDB answers a ping before running the steps.
         options: >-
           --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
 
-    # Environment variables for every step in this job.
-    # The integration tests (tests/integration/) only run when this is set.
+    # Tells the integration tests where the throwaway database is.
     env:
       MONGODB_URI_TEST: mongodb://localhost:27017
 
@@ -105,20 +108,25 @@ jobs:
       - name: Set up Node.js ${{ matrix.node }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ matrix.node }} # 22 in one job, 24 in the other
           cache: npm
 
       - name: Install dependencies (exactly as locked)
         run: npm ci
 
+      # test:ci (package.json) = run all tests + print a COVERAGE table
+      # (how much of the code the tests executed) + write reports/junit.xml,
+      # a standard test-result format that many tools can read.
       - name: Run tests with coverage and a JUnit report
         run: npm run test:ci
 
-      # Keep the test report even when tests fail: that is when you need it most.
+      # ARTIFACT: save the test report so it can be downloaded from the run page.
+      # if: always() means "run this step even if the tests failed",
+      # which is exactly when you need the report most.
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-report-node-${{ matrix.node }}
           path: reports/junit.xml
-          retention-days: 14
+          retention-days: 14 # delete after two weeks
