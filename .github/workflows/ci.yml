@@ -7,19 +7,33 @@ on:
   push:
     branches: [main]
 
+# Least privilege: the automatic GITHUB_TOKEN can only READ the repo.
+# Jobs that need more must ask for it explicitly.
+permissions:
+  contents: read
+
+# If you push again to the same PR, cancel the run that is now out of date.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # Job 1: code style and static checks. Fast, and catches mistakes before tests run.
   lint:
     name: Lint and format
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
+      # Actions are pinned to a full commit SHA, not a tag. Tags can be moved
+      # to point at different (malicious) code; a commit SHA cannot.
       - name: Check out the code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version-file: .nvmrc
+          cache: npm # reuse downloaded packages between runs
 
       - name: Install dependencies (exactly as locked)
         run: npm ci
@@ -30,10 +44,17 @@ jobs:
       - name: Prettier formatting check
         run: npm run format:check
 
-  # Job 2: unit tests + integration tests against a REAL, throwaway MongoDB.
+  # Job 2: unit tests + integration tests against a REAL, throwaway MongoDB,
+  # on every Node.js version we support.
   test:
-    name: Tests
+    name: Tests (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false # show results for every version, not just the first failure
+      matrix:
+        node: [22, 24]
 
     # A fresh MongoDB container that lives only for this job. CI never touches Atlas.
     services:
@@ -52,15 +73,25 @@ jobs:
 
     steps:
       - name: Check out the code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
+      - name: Set up Node.js ${{ matrix.node }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
+          cache: npm
 
       - name: Install dependencies (exactly as locked)
         run: npm ci
 
-      - name: Run unit and integration tests
-        run: npm test
+      - name: Run tests with coverage and a JUnit report
+        run: npm run test:ci
+
+      # Keep the test report even when tests fail: that is when you need it most.
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-report-node-${{ matrix.node }}
+          path: reports/junit.xml
+          retention-days: 14
