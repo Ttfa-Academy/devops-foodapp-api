@@ -1,0 +1,10 @@
+# CODEOWNERS: who must review changes to which files.
+# GitHub automatically requests a review from these owners on every PR,
+# and a branch ruleset can make their approval mandatory.
+#
+# Format: <path pattern>  <@user or @org/team>
+# Example (replace with a real team before enabling):
+#
+# *                    @Ttfa-Academy/developers
+# /.github/            @Ttfa-Academy/devops
+# /Dockerfile          @Ttfa-Academy/devops

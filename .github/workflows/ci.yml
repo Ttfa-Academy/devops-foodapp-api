@@ -130,3 +130,101 @@ jobs:
           name: test-report-node-${{ matrix.node }}
           path: reports/junit.xml
           retention-days: 14 # delete after two weeks
+
+  # --------------------------------------------------------------------------
+  # JOB 3: build the Docker image, run it, prove it is healthy, then scan it.
+  # --------------------------------------------------------------------------
+  container:
+    name: Docker image (build, smoke test, scan)
+    # NEEDS: wait for the test job (both Node versions) to pass first.
+    # No point building an image of code that fails its tests.
+    # If tests fail, this job shows as "skipped".
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # The app needs a database to start, so this job gets its own throwaway MongoDB too.
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Buildx is Docker's modern image builder (needed for the build cache below).
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # BUILD ONLY. load: true keeps the image on this runner so we can test it.
+      # push: false means nothing is uploaded to a registry: that is CD's job (next class).
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: . # build from the repo root, using ./Dockerfile
+          load: true
+          push: false
+          tags: foodapp-api:ci # local name for the image
+          # Reuse unchanged image layers from earlier runs (GitHub Actions cache).
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # SMOKE TEST: unit tests prove functions work; this proves the PACKAGED
+      # image actually starts, connects to MongoDB, serves requests and stops cleanly.
+      - name: Smoke test the running container
+        env:
+          SHA: ${{ github.sha }} # the exact commit being built
+        run: |
+          # Start the container in the background (-d).
+          # --network host lets it reach the MongoDB service on localhost.
+          # GIT_SHA tells the app which commit it is (shown by /health).
+          docker run -d --name api --network host \
+            -e MONGODB_URI=mongodb://localhost:27017 \
+            -e GIT_SHA="$SHA" \
+            -e HEALTH_DETAILS_TOKEN=ci-only-token \
+            -e SHUTDOWN_DELAY_MS=1000 \
+            foodapp-api:ci
+
+          # Ask /health/ready up to 30 times, 2 seconds apart, until the app is ready.
+          # curl -f fails on an HTTP error code, so the loop keeps waiting until it gets 200.
+          echo "Waiting for /health/ready..."
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/health/ready > /dev/null; then echo "Ready after ${i} tries"; break; fi
+            sleep 2
+          done
+
+          # Call a few endpoints. `jq .` pretty-prints the JSON in the log.
+          # Any failing curl makes this step (and the job) red.
+          echo "--- /health/ready";   curl -fsS http://localhost:3000/health/ready | jq .
+          echo "--- /health/details"; curl -fsS -H 'x-health-token: ci-only-token' http://localhost:3000/health/details | jq .
+          echo "--- /api/menu";       curl -fsS http://localhost:3000/api/menu | jq '.count'
+
+          # ASSERT: the running container must report the exact commit we just built.
+          # `test A = B` fails the step if A and B differ.
+          test "$(curl -fsS http://localhost:3000/health | jq -r .releaseId)" = "$SHA"
+
+          # GRACEFUL SHUTDOWN: docker stop sends SIGTERM ("please stop") and waits up to 15 s.
+          # The app must finish in-flight work, close MongoDB and exit with code 0.
+          docker stop --time 15 api
+          code=$(docker inspect api --format '{{.State.ExitCode}}')
+          docker logs api | tail -n 5
+          echo "Exit code after docker stop: $code"
+          test "$code" = "0"
+
+      # TRIVY: scan the OS packages and npm packages INSIDE the image for known
+      # vulnerabilities (CVEs). Our code can be clean while the base image isn't.
+      - name: Scan the image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: foodapp-api:ci # the image built above
+          scanners: vuln # look for known vulnerabilities
+          severity: CRITICAL,HIGH # ignore low/medium for the pass/fail decision
+          ignore-unfixed: true # only fail when a fixed version exists (something we can act on)
+          exit-code: '1' # non-zero exit = the step (and job) fails
