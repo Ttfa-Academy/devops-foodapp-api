@@ -95,3 +95,82 @@ jobs:
           name: test-report-node-${{ matrix.node }}
           path: reports/junit.xml
           retention-days: 14
+
+  # Job 3: build the Docker image, run it, prove it is healthy, then scan it.
+  # Only runs if tests passed: no point building an image of broken code.
+  container:
+    name: Docker image (build, smoke test, scan)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Build only. Nothing is pushed to a registry in CI: that is CD's job.
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: foodapp-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Start the real container and check it actually works, using its own health endpoints.
+      - name: Smoke test the running container
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          docker run -d --name api --network host \
+            -e MONGODB_URI=mongodb://localhost:27017 \
+            -e GIT_SHA="$SHA" \
+            -e HEALTH_DETAILS_TOKEN=ci-only-token \
+            -e SHUTDOWN_DELAY_MS=1000 \
+            foodapp-api:ci
+
+          echo "Waiting for /health/ready..."
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/health/ready > /dev/null; then echo "Ready after ${i} tries"; break; fi
+            sleep 2
+          done
+
+          echo "--- /health/ready";   curl -fsS http://localhost:3000/health/ready | jq .
+          echo "--- /health/details"; curl -fsS -H 'x-health-token: ci-only-token' http://localhost:3000/health/details | jq .
+          echo "--- /api/menu";       curl -fsS http://localhost:3000/api/menu | jq '.count'
+
+          # The container must report the exact commit we just built.
+          test "$(curl -fsS http://localhost:3000/health | jq -r .releaseId)" = "$SHA"
+
+          # Graceful shutdown: on SIGTERM the app must drain and exit with code 0.
+          docker stop --time 15 api
+          code=$(docker inspect api --format '{{.State.ExitCode}}')
+          docker logs api | tail -n 5
+          echo "Exit code after docker stop: $code"
+          test "$code" = "0"
+
+      # Scan the OS packages and npm packages inside the image for known vulnerabilities.
+      - name: Scan the image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: foodapp-api:ci
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true # only fail on problems that have a fix available
+          exit-code: '1'

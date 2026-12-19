@@ -1,10 +1,14 @@
 # devops-foodapp-api
 
+[![CI](https://github.com/Ttfa-Academy/devops-foodapp-api/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Ttfa-Academy/devops-foodapp-api/actions/workflows/ci.yml)
+[![Security](https://github.com/Ttfa-Academy/devops-foodapp-api/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/Ttfa-Academy/devops-foodapp-api/actions/workflows/security.yml)
+[![CodeQL](https://github.com/Ttfa-Academy/devops-foodapp-api/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/Ttfa-Academy/devops-foodapp-api/actions/workflows/codeql.yml)
+
 A small **food-ordering REST API** built with **Node.js, Express 5 and MongoDB**, with **production-grade health checks** and **graceful shutdown**.
 
 This repository is the hands-on project for the **TTFA Academy DevOps Engineer** course. The application is complete; during the course we build its **CI/CD pipeline** live, one step at a time.
 
-> **Status:** application ready · CI pipeline: _built live in class_ · CD pipeline: _built live in class_
+> **Status:** application ready · CI pipeline: ready · CD pipeline: _next class_
 
 ---
 
@@ -136,7 +140,10 @@ All settings are environment variables. See [`.env.example`](.env.example) for t
 ## Course roadmap
 
 - [x] Application, tests, Dockerfile
-- [ ] **CI:** checks on every pull request (built live in class)
-- [ ] **CD:** build, release and deployment strategies (built live in class)
+- [x] **CI:** checks on every pull request
+  - Lint and formatting, unit and integration tests (Node 22 and 24, real MongoDB)
+  - Security: dependency review, npm audit, secret scanning, CodeQL, Dependabot
+  - Docker image: build, smoke test against the health endpoints, Trivy scan
+- [ ] **CD:** build, release and deployment strategies (next class)
 
 Built by [TTFA Academy](https://www.ttfaacademy.com) for the DevOps Engineer course.
