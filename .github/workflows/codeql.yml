@@ -1,0 +1,45 @@
+# ============================================================================
+# CodeQL: GitHub's static analysis (free for public repositories)
+# ----------------------------------------------------------------------------
+# "Static" = it reads the source code WITHOUT running it, and looks for security
+# bugs in OUR code: injection, unsafe regular expressions, leaking data, etc.
+# Findings appear in the repo under Security → Code scanning.
+# ============================================================================
+
+name: CodeQL
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 4 * * 1' # weekly, Monday 04:00 UTC: GitHub adds new rules over time
+
+# Read-only by default...
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # ...and only THIS job gets one extra permission: to upload its findings
+    # to the Security tab. Nothing else in the repo can write anything.
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Step 1: tell CodeQL which language to analyse and which rule set to use.
+      - name: Initialise CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript
+          build-mode: none # JavaScript is not compiled, so nothing to build
+          queries: security-extended # a broader set of security rules than the default
+
+      # Step 2: analyse the code and upload the results.
+      - name: Run the analysis
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

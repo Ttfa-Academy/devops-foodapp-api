@@ -1,0 +1,89 @@
+# ============================================================================
+# Security checks
+# ----------------------------------------------------------------------------
+# Three questions on every change:
+#   1. Does this PR ADD a dangerous dependency?      -> dependency review
+#   2. Do ANY of our dependencies have known holes?  -> npm audit
+#   3. Did anyone commit a password or API key?      -> TruffleHog
+# ============================================================================
+
+name: Security
+
+on:
+  pull_request: # every PR
+  push:
+    branches: [main] # every merge to main
+  # SCHEDULE: also run every week even if nobody changes the code, because
+  # NEW vulnerabilities are published every day for packages we already use.
+  # Cron format: minute hour day-of-month month day-of-week
+  schedule:
+    - cron: '30 3 * * 1' # every Monday 03:30 UTC (09:00 IST)
+
+# Read-only token for every job in this file (least privilege).
+permissions:
+  contents: read
+
+# Cancel an outdated run on the same branch when a new commit is pushed.
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # --------------------------------------------------------------------------
+  # 1. DEPENDENCY REVIEW: compares this PR with its base branch and looks only
+  #    at packages the PR ADDS or CHANGES.
+  # --------------------------------------------------------------------------
+  dependency-review:
+    name: Dependency review (new dependencies in this PR)
+    # Only makes sense on a pull request (it needs a "before" and an "after").
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          # Fail if a new package has a known HIGH or CRITICAL vulnerability.
+          fail-on-severity: high
+          # Fail if a new package uses a licence we cannot ship. GPL/AGPL can
+          # force a company to publish its own source code.
+          deny-licenses: AGPL-3.0, GPL-3.0
+          # EXCEPTION: TruffleHog (job 3) is AGPL, but it only RUNS in CI and is
+          # never shipped with our app. We allow-list exactly that one tool,
+          # with this comment, instead of switching the licence rule off.
+          allow-dependencies-licenses: pkg:githubactions/trufflesecurity/trufflehog
+
+  # --------------------------------------------------------------------------
+  # 2. NPM AUDIT: checks ALL installed packages (not just new ones) against
+  #    npm's public database of known vulnerabilities.
+  # --------------------------------------------------------------------------
+  npm-audit:
+    name: npm audit (all dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # Exit code is non-zero (job goes red) if anything is HIGH or CRITICAL.
+      - name: Fail on high or critical vulnerabilities
+        run: npm audit --audit-level=high
+
+  # --------------------------------------------------------------------------
+  # 3. SECRET SCAN: looks for passwords, API keys, tokens and connection strings.
+  # --------------------------------------------------------------------------
+  secret-scan:
+    name: Secret scan (TruffleHog)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Download the FULL Git history (default is only the latest commit).
+          # A password deleted in a later commit still lives in the old one.
+          fetch-depth: 0
+      - uses: trufflesecurity/trufflehog@1b6c76a75e7c73c7b84fab503cc15fe4d3b1a821 # v3.100.2
+        with:
+          # Report secrets TruffleHog confirmed are live (verified), or could not check (unknown).
+          extra_args: --results=verified,unknown
